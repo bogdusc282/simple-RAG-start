@@ -247,8 +247,6 @@ Language models can only read a limited amount of text at once (the "context win
 
 Chunks overlap by 100 characters so that sentences split across a boundary are not lost entirely from both neighboring chunks.
 
----
-
 ## Example questions to try
 
 ### With `input.txt` (short document)
@@ -405,3 +403,45 @@ streamlit run app.py
 ## License
 
 Use and modify this project freely.
+
+---
+
+## Advanced
+
+### How cosine similarity is implemented here
+
+Cosine similarity is computed in `rag.py` inside `SimpleRAG._cosine_similarity()` using NumPy:
+
+```python
+query_norm = query / (np.linalg.norm(query) + 1e-10)
+matrix_norm = matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-10)
+return matrix_norm @ query_norm
+```
+
+What this does step by step:
+
+1. **Normalize the query embedding** (`query_norm`) to unit length.
+2. **Normalize every chunk embedding** (`matrix_norm`) row-wise to unit length.
+3. **Compute dot products** between each normalized chunk vector and the normalized query vector with `matrix_norm @ query_norm`.
+
+Because both sides are normalized, each dot product equals cosine similarity:
+
+\[
+\cos(\theta) = \frac{a \cdot b}{\|a\|\|b\|}
+\]
+
+### Relation to semantic search
+
+In this project, **semantic search** means retrieving chunks by meaning (embedding space), not by exact keyword match.
+
+- `nomic-embed-text` converts the query and each chunk into embeddings.
+- Cosine similarity scores how close those embeddings are in direction.
+- Higher score means "more semantically related," so that chunk ranks higher.
+
+So cosine similarity is the **ranking metric** inside semantic search, while semantic search is the full pipeline (embed -> score -> rank -> retrieve top-k).
+
+Practical notes for this implementation:
+
+- The `+ 1e-10` term avoids division-by-zero if a vector norm is extremely small.
+- The output is one score per chunk (`np.ndarray` shape `(num_chunks,)`).
+- In `query()`, scores are sorted descending with `np.argsort(scores)[::-1][:top_k]` to select the most relevant chunks.
